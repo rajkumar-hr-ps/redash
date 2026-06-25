@@ -33,7 +33,8 @@ def check_alerts_for_query(query_id, metadata):
 
     for alert in query.alerts:
         logger.info("Checking alert (%d) of query %d.", alert.id, query_id)
-        new_state = alert.evaluate()
+        raw_state = alert.evaluate()
+        new_state = alert.apply_debounce(raw_state)
 
         if should_notify(alert, new_state):
             logger.info("Alert %d new state: %s", alert.id, new_state)
@@ -52,3 +53,7 @@ def check_alerts_for_query(query_id, metadata):
                 continue
 
             notify_subscriptions(alert, new_state, metadata)
+        else:
+            # Persist the advanced/reset debounce counter even when we don't notify,
+            # so consecutive breaches accumulate across evaluations.
+            models.db.session.commit()
