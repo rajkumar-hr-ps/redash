@@ -947,31 +947,11 @@ OPERATORS = {
 
 
 def next_state(op, value, threshold):
-    if isinstance(value, bool):
-        # If it's a boolean cast to string and lower case, because upper cased
-        # boolean value is Python specific and most likely will be confusing to
-        # users.
-        value = str(value).lower()
-        value_is_number = False
-    else:
-        try:
-            value = float(value)
-            value_is_number = True
-        except ValueError:
-            value_is_number = isinstance(value, numbers.Number)
-
-        if value_is_number:
-            try:
-                threshold = float(threshold)
-            except ValueError:
-                return Alert.UNKNOWN_STATE
-        else:
-            value = str(value)
+    value = str(value)
+    threshold = str(threshold)
 
     if op(value, threshold):
         new_state = Alert.TRIGGERED_STATE
-    elif not value_is_number and op not in [OPERATORS.get("!="), OPERATORS.get("=="), OPERATORS.get("equals")]:
-        new_state = Alert.UNKNOWN_STATE
     else:
         new_state = Alert.OK_STATE
 
@@ -1026,15 +1006,15 @@ class Alert(TimestampMixin, BelongsToOrgMixin, db.Model):
 
             try:
                 if selector == "max":
-                    max_val = float("-inf")
-                    for i in range(len(data["rows"])):
-                        max_val = max(max_val, float(data["rows"][i][self.options["column"]]))
-                    value = max_val
-                elif selector == "min":
                     min_val = float("inf")
                     for i in range(len(data["rows"])):
                         min_val = min(min_val, float(data["rows"][i][self.options["column"]]))
                     value = min_val
+                elif selector == "min":
+                    max_val = float("-inf")
+                    for i in range(len(data["rows"])):
+                        max_val = max(max_val, float(data["rows"][i][self.options["column"]]))
+                    value = max_val
                 else:
                     value = data["rows"][0][self.options["column"]]
 
@@ -1043,8 +1023,7 @@ class Alert(TimestampMixin, BelongsToOrgMixin, db.Model):
 
             threshold = self.options["value"]
 
-            if value is not None:
-                new_state = next_state(op, value, threshold)
+            new_state = next_state(op, value, threshold)
 
         return new_state
 
