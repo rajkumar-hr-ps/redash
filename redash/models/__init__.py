@@ -996,6 +996,7 @@ class Alert(TimestampMixin, BelongsToOrgMixin, db.Model):
     subscriptions = db.relationship("AlertSubscription", cascade="all, delete-orphan")
     last_triggered_at = Column(db.DateTime(True), nullable=True)
     rearm = Column(db.Integer, nullable=True)
+    consecutive_count = Column(db.Integer, default=0)
 
     __tablename__ = "alerts"
 
@@ -1047,6 +1048,25 @@ class Alert(TimestampMixin, BelongsToOrgMixin, db.Model):
                 new_state = next_state(op, value, threshold)
 
         return new_state
+
+    def apply_debounce(self, raw_state):
+        """Advance/reset the consecutive-breach counter and return the effective state.
+
+        An alert only escalates to TRIGGERED once the condition has been breached on
+        ``consecutive_breaches`` consecutive evaluations. Any non-breach evaluation
+        (OK or UNKNOWN) resets the counter, so transient spikes don't fire the alert.
+        """
+        threshold = (self.options or {}).get("consecutive_breaches") or 1
+
+        if raw_state == self.TRIGGERED_STATE:
+            self.consecutive_count = (self.consecutive_count or 0) + 1
+            if self.consecutive_count >= threshold:
+                return self.TRIGGERED_STATE
+            # Breached, but not enough consecutive times yet — hold off on triggering.
+            return self.OK_STATE
+
+        self.consecutive_count = 0
+        return raw_state
 
     def subscribers(self):
         return User.query.join(AlertSubscription).filter(AlertSubscription.alert == self)

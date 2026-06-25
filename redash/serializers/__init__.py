@@ -194,6 +194,8 @@ def serialize_alert(alert, full=True):
         "updated_at": alert.updated_at,
         "created_at": alert.created_at,
         "rearm": alert.rearm,
+        "consecutive_breaches": (alert.options or {}).get("consecutive_breaches", 1),
+        "consecutive_count": alert.consecutive_count,
     }
 
     if full:
